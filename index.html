@@ -1,0 +1,1595 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Comedor U.E.N. Ricaurte - Control de Almuerzos e Inventario</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Iconos Phosphor -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            ricaurte: {
+              blue: '#1e3a8a',
+              dark: '#172554',
+              light: '#eff6ff',
+              gold: '#d97706',
+              goldLight: '#fef3c7'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Animación al presionar +1 en la fila del comedor */
+    @keyframes pulsePop {
+      0% { transform: scale(1); }
+      40% { transform: scale(0.93); }
+      75% { transform: scale(1.04); }
+      100% { transform: scale(1); }
+    }
+    .btn-pop:active {
+      animation: pulsePop 0.2s ease-out;
+    }
+
+    /* Ocultar barra de desplazamiento en pestañas horizontales en móvil */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Estilos exclusivos para impresión de Actas y Reportes */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ENCABEZADO INSTITUCIONAL -->
+  <header class="bg-gradient-to-r from-blue-950 via-blue-900 to-blue-800 text-white shadow-lg sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-amber-400 text-blue-950 flex items-center justify-center shadow-md shrink-0">
+          <i class="ph-bold ph-fork-knife text-2xl"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-tight">U.E.N. RICAURTE</h1>
+            <span class="text-[10px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/40 px-2 py-0.5 rounded-full">
+              Solo Almuerzo
+            </span>
+          </div>
+          <p class="text-xs text-blue-200">Control de Comedor Escolar e Inventario</p>
+        </div>
+      </div>
+
+      <!-- Acciones rápidas de respaldo / sistema -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button onclick="exportBackupJSON()" title="Descargar respaldo de seguridad (JSON)" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium flex items-center gap-1.5 transition">
+          <i class="ph-bold ph-download-simple text-base"></i>
+          <span class="hidden md:inline">Respaldar</span>
+        </button>
+        <label title="Restaurar respaldo (JSON)" class="cursor-pointer p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium flex items-center gap-1.5 transition">
+          <i class="ph-bold ph-upload-simple text-base"></i>
+          <span class="hidden md:inline">Restaurar</span>
+          <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importBackupJSON(event)">
+        </label>
+        <button onclick="openConfirmModal('reset')" title="Restaurar datos de demostración" class="p-2.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-400/30 text-red-100 text-xs font-medium flex items-center gap-1.5 transition">
+          <i class="ph-bold ph-arrows-clockwise text-base"></i>
+          <span class="hidden md:inline">Reiniciar Demo</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- BARRA DE NAVEGACIÓN PRINCIPAL (4 PESTAÑAS) -->
+    <nav class="bg-blue-950/70 border-t border-blue-800/80">
+      <div class="max-w-7xl mx-auto px-2 sm:px-4 flex overflow-x-auto no-scrollbar">
+        <button id="tab-btn-almuerzos" onclick="switchTab('almuerzos')" class="nav-tab flex-1 min-w-[115px] py-3 px-3 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border-b-4 border-amber-400 text-white bg-white/10 transition">
+          <i class="ph-bold ph-users-three text-lg text-amber-400"></i>
+          <span>Almuerzos (+1)</span>
+        </button>
+        <button id="tab-btn-menu" onclick="switchTab('menu')" class="nav-tab flex-1 min-w-[125px] py-3 px-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 border-b-4 border-transparent text-blue-200 hover:text-white transition">
+          <i class="ph-bold ph-calculator text-lg"></i>
+          <span>Menú y Raciones</span>
+        </button>
+        <button id="tab-btn-inventario" onclick="switchTab('inventario')" class="nav-tab flex-1 min-w-[115px] py-3 px-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 border-b-4 border-transparent text-blue-200 hover:text-white transition relative">
+          <i class="ph-bold ph-package text-lg"></i>
+          <span>Inventario</span>
+          <span id="low-stock-badge" class="hidden bg-red-500 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button id="tab-btn-reportes" onclick="switchTab('reportes')" class="nav-tab flex-1 min-w-[115px] py-3 px-3 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 border-b-4 border-transparent text-blue-200 hover:text-white transition">
+          <i class="ph-bold ph-file-text text-lg"></i>
+          <span>Actas y Cierres</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 space-y-6 no-print">
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 1: CONTEO RÁPIDO DE ALMUERZOS (+1 / -1)                     -->
+    <!-- =================================================================== -->
+    <section id="view-almuerzos" class="space-y-5">
+      
+      <!-- Barra superior de Jornada y Menú del día -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div>
+            <label for="attendance-date" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Fecha de Jornada (Almuerzo)</label>
+            <input type="date" id="attendance-date" onchange="handleDateChange()" class="w-full sm:w-auto px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600">
+          </div>
+          <div class="sm:border-l sm:border-slate-200 sm:pl-4">
+            <span class="block text-xs font-bold uppercase tracking-wider text-amber-600 mb-0.5">
+              <i class="ph-fill ph-cooking-pot"></i> Menú Planificado del Día
+            </span>
+            <p id="today-menu-banner" class="text-sm sm:text-base font-bold text-slate-800">Cargando menú...</p>
+          </div>
+        </div>
+
+        <!-- Marcadores Totales en Tiempo Real -->
+        <div class="grid grid-cols-3 gap-2 sm:gap-3 bg-slate-900 text-white p-3 rounded-2xl">
+          <div class="text-center px-2">
+            <span class="block text-[11px] text-slate-400 font-medium">Estudiantes</span>
+            <span id="stat-total-students" class="text-xl sm:text-2xl font-extrabold text-blue-300">0</span>
+          </div>
+          <div class="text-center px-2 border-x border-slate-700">
+            <span class="block text-[11px] text-slate-400 font-medium">Personal Ext.</span>
+            <span id="stat-total-staff" class="text-xl sm:text-2xl font-extrabold text-amber-300">0</span>
+          </div>
+          <div class="text-center px-2">
+            <span class="block text-[11px] text-emerald-300 font-bold uppercase">Total Platos</span>
+            <span id="stat-grand-total" class="text-2xl sm:text-3xl font-black text-emerald-400">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BLOQUE PERSONAL EXTERNO (Profesores, Administrativos y Limpieza juntos) -->
+      <div class="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-3 text-center sm:text-left">
+          <div class="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow">
+            <i class="ph-bold ph-identification-badge text-2xl"></i>
+          </div>
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Personal Externo (No Estudiantes)</h2>
+            <p class="text-xs sm:text-sm text-slate-600">Incluye <strong>Profesores, Personal Administrativo y Personal de Limpieza</strong></p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end bg-white p-2 rounded-2xl border border-amber-200 shadow-inner">
+          <button onclick="updateStaffCount(-1)" aria-label="Restar personal externo" class="btn-pop w-12 h-12 rounded-xl bg-slate-100 hover:bg-red-100 text-slate-700 hover:text-red-700 font-extrabold text-xl flex items-center justify-center transition border border-slate-200">
+            -1
+          </button>
+          <div class="px-4 text-center min-w-[80px]">
+            <span id="staff-counter-display" class="text-3xl font-black text-amber-700">0</span>
+            <span class="block text-[10px] font-bold uppercase text-slate-400">Raciones</span>
+          </div>
+          <button onclick="updateStaffCount(1)" aria-label="Sumar personal externo" class="btn-pop px-6 h-12 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-lg flex items-center justify-center gap-1.5 shadow-md transition">
+            <i class="ph-bold ph-plus"></i>
+            <span>1</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- GRILLA DE ESTUDIANTES POR AÑO (1.º A 5.º) Y SECCIÓN (A, B, C, D) -->
+      <div id="students-years-container" class="space-y-4">
+        <!-- Se genera dinámicamente por JS -->
+      </div>
+
+      <!-- Barra de Acciones de Cierre de Jornada -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+        <button onclick="openConfirmModal('clearDay')" class="w-full sm:w-auto px-4 py-3 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-semibold text-sm flex items-center justify-center gap-2 transition">
+          <i class="ph-bold ph-eraser text-lg"></i>
+          <span>Poner Contadores en Cero</span>
+        </button>
+
+        <div class="flex flex-col sm:flex-row gap-2.5 w-full sm:w-auto">
+          <button onclick="quickPrintCurrentDay()" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-sm flex items-center justify-center gap-2 transition">
+            <i class="ph-bold ph-printer text-lg"></i>
+            <span>Vista Previa / Imprimir Hoy</span>
+          </button>
+          <button onclick="saveDailyRecord()" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition">
+            <i class="ph-bold ph-check-circle text-xl"></i>
+            <span>Cerrar y Guardar Jornada</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 2: PLANIFICADOR DE MENÚ SEMANAL Y CALCULADORA DE RACIONES   -->
+    <!-- =================================================================== -->
+    <section id="view-menu" class="hidden space-y-6">
+      
+      <!-- 2A. Planificador Semanal de Almuerzos (Lunes a Viernes) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <i class="ph-bold ph-calendar-check text-blue-700 text-xl"></i>
+              Planificación Semanal de Almuerzos (Lunes a Viernes)
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500">Define qué se cocinará cada día. El sistema mostrará automáticamente el menú del día en la pantalla de conteo.</p>
+          </div>
+          <button onclick="saveWeeklyMenu()" class="px-4 py-2.5 rounded-xl bg-blue-800 hover:bg-blue-900 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition self-start sm:self-auto">
+            <i class="ph-bold ph-floppy-disk text-base"></i>
+            <span>Guardar Menú Semanal</span>
+          </button>
+        </div>
+
+        <div id="weekly-menu-grid" class="grid grid-cols-1 md:grid-cols-5 gap-3">
+          <!-- Generado por JS -->
+        </div>
+      </div>
+
+      <!-- 2B. Calculadora de Kilos / Raciones vs Inventario Real -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <i class="ph-bold ph-scales text-amber-600 text-xl"></i>
+              Calculadora de Insumos por Cantidad de Personas
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-500">Calcula cuántos kilos/litros necesitas cocinar según las personas estimadas y verifica si alcanza el inventario actual.</p>
+          </div>
+
+          <!-- Selector de cantidad de personas -->
+          <div class="flex flex-wrap items-center gap-2 bg-blue-50 border border-blue-200 p-3 rounded-2xl">
+            <label for="calc-people-input" class="text-xs font-extrabold uppercase text-blue-900">Personas a alimentar:</label>
+            <input type="number" id="calc-people-input" min="1" max="2000" value="200" oninput="recalculateRations()" class="w-24 px-3 py-2 rounded-xl border border-blue-300 font-black text-lg text-blue-950 text-center bg-white focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <button onclick="useTodayCountInCalc()" class="px-3 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition">
+              Usar conteo de hoy (<span id="calc-today-hint">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabla de ingredientes seleccionados para el cálculo -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 bg-slate-50">
+                <th class="py-3 px-3 rounded-tl-xl">Incluir</th>
+                <th class="py-3 px-3">Insumo / Rubro</th>
+                <th class="py-3 px-3">Ración por Persona</th>
+                <th class="py-3 px-3">Total Necesario</th>
+                <th class="py-3 px-3">Disponible en Depósito</th>
+                <th class="py-3 px-3 rounded-tr-xl">Disponibilidad</th>
+              </tr>
+            </thead>
+            <tbody id="calculator-tbody" class="divide-y divide-slate-100 text-sm">
+              <!-- Generado por JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Resumen y botón para descontar del inventario -->
+        <div class="bg-slate-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div class="text-center sm:text-left">
+            <span class="text-xs uppercase tracking-wider text-slate-400 font-bold">Resumen de Preparación</span>
+            <p id="calc-summary-text" class="text-sm sm:text-base font-bold text-white mt-0.5">Selecciona los rubros arriba para calcular los kilos necesarios.</p>
+          </div>
+          <button onclick="deductCalculatedFromInventory()" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 transition shrink-0">
+            <i class="ph-bold ph-cooking-pot text-lg"></i>
+            <span>Descontar del Inventario (Salida de Cocina)</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 3: INVENTARIO DEL COMEDOR                                   -->
+    <!-- =================================================================== -->
+    <section id="view-inventario" class="hidden space-y-6">
+      
+      <!-- Cabecera de Inventario y Botón Nuevo Rubro -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <i class="ph-bold ph-warehouse text-blue-800 text-xl"></i>
+            Inventario de Alimentos e Insumos
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500">Control de existencias, recepción de despachos (PAE/compras) y salidas diarias de cocina.</p>
+        </div>
+
+        <button onclick="openNewItemModal()" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-blue-800 hover:bg-blue-900 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+          <i class="ph-bold ph-plus-circle text-lg"></i>
+          <span>Agregar Nuevo Rubro</span>
+        </button>
+      </div>
+
+      <!-- Filtros de búsqueda y categoría -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="sm:col-span-2 relative">
+          <i class="ph-bold ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-lg"></i>
+          <input type="text" id="inv-search" oninput="renderInventory()" placeholder="Buscar arroz, pasta, caraotas, aceite..." class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+        <div>
+          <select id="inv-category-filter" onchange="renderInventory()" class="w-full px-3.5 py-3 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <option value="TODAS">Todas las categorías</option>
+            <option value="Víveres Secos">Víveres Secos</option>
+            <option value="Granos">Granos</option>
+            <option value="Proteínas">Proteínas</option>
+            <option value="Verduras y Hortalizas">Verduras y Hortalizas</option>
+            <option value="Aceites y Condimentos">Aceites y Condimentos</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Tarjetas / Lista de Rubros -->
+      <div id="inventory-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Generado por JS -->
+      </div>
+
+      <!-- Bitácora de Movimientos Recientes (Entradas y Salidas) -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <i class="ph-bold ph-clock-counter-clockwise text-slate-600 text-lg"></i>
+            Últimos Movimientos de Inventario
+          </h3>
+          <button onclick="exportInventoryCSV()" class="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1">
+            <i class="ph-bold ph-file-csv text-base"></i> Exportar Inventario (CSV)
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-extrabold uppercase text-slate-500 bg-slate-50">
+                <th class="py-2.5 px-3">Fecha / Hora</th>
+                <th class="py-2.5 px-3">Tipo</th>
+                <th class="py-2.5 px-3">Rubro</th>
+                <th class="py-2.5 px-3">Cantidad</th>
+                <th class="py-2.5 px-3">Motivo / Observación</th>
+              </tr>
+            </thead>
+            <tbody id="movements-tbody" class="divide-y divide-slate-100">
+              <!-- Generado por JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- PESTAÑA 4: HISTORIAL DE JORNADAS Y REPORTES IMPRIMIBLES             -->
+    <!-- =================================================================== -->
+    <section id="view-reportes" class="hidden space-y-6">
+      
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <i class="ph-bold ph-clipboard-text text-blue-800 text-xl"></i>
+            Historial de Almuerzos y Actas Oficiales
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500">Consulta las jornadas guardadas, genera actas listas para imprimir o exporta a hoja de cálculo.</p>
+        </div>
+
+        <button onclick="exportHistoryCSV()" class="w-full sm:w-auto px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm flex items-center justify-center gap-2 transition">
+          <i class="ph-bold ph-microsoft-excel-logo text-lg"></i>
+          <span>Descargar Excel / CSV</span>
+        </button>
+      </div>
+
+      <!-- Resumen acumulado -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <span class="text-xs font-bold uppercase text-slate-400">Jornadas Registradas</span>
+          <p id="rep-total-days" class="text-2xl font-black text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <span class="text-xs font-bold uppercase text-slate-400">Total Almuerzos Acumulados</span>
+          <p id="rep-total-meals" class="text-2xl font-black text-blue-800 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <span class="text-xs font-bold uppercase text-slate-400">Promedio Diario de Platos</span>
+          <p id="rep-avg-meals" class="text-2xl font-black text-emerald-700 mt-1">0</p>
+        </div>
+      </div>
+
+      <!-- Lista de jornadas cerradas -->
+      <div id="history-list-container" class="space-y-3">
+        <!-- Generado por JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PIE DE PÁGINA -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500 no-print">
+    Proyecto Comunitario — Sistema de Gestión del Comedor Escolar <strong>U.E.N. Ricaurte</strong>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODALES Y NOTIFICACIONES                                              -->
+  <!-- ===================================================================== -->
+
+  <!-- Toast de Notificación -->
+  <div id="toast-container" class="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <!-- Modal: Movimiento de Inventario (Entrada / Salida) -->
+  <div id="movement-modal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 id="mov-modal-title" class="text-lg font-extrabold text-slate-900">Registrar Movimiento</h3>
+        <button onclick="closeModal('movement-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i class="ph-bold ph-x text-lg"></i>
+        </button>
+      </div>
+
+      <form id="movement-form" onsubmit="submitMovement(event)" class="space-y-4">
+        <input type="hidden" id="mov-item-id">
+        <input type="hidden" id="mov-type">
+
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <span class="text-xs text-slate-500 block">Rubro seleccionado:</span>
+          <strong id="mov-item-name" class="text-base text-slate-900">Arroz</strong>
+          <span id="mov-item-current" class="text-xs font-bold text-blue-700 block mt-0.5">Existencia actual: 0 kg</span>
+        </div>
+
+        <div>
+          <label for="mov-qty" class="block text-xs font-bold uppercase text-slate-600 mb-1">Cantidad (<span id="mov-unit-label">kg</span>)</label>
+          <input type="number" step="0.01" min="0.01" id="mov-qty" required placeholder="Ej: 25" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-lg focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+
+        <div>
+          <label for="mov-note" class="block text-xs font-bold uppercase text-slate-600 mb-1">Observación / Motivo</label>
+          <input type="text" id="mov-note" required placeholder="Ej: Recepción despacho PAE / Almuerzo del día" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('movement-modal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-bold text-sm text-slate-600 hover:bg-slate-50">Cancelar</button>
+          <button type="submit" id="mov-submit-btn" class="flex-1 py-2.5 rounded-xl bg-blue-800 text-white font-bold text-sm hover:bg-blue-900">Confirmar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Nuevo Rubro en Inventario -->
+  <div id="new-item-modal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-lg font-extrabold text-slate-900">Agregar Nuevo Rubro</h3>
+        <button onclick="closeModal('new-item-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i class="ph-bold ph-x text-lg"></i>
+        </button>
+      </div>
+
+      <form onsubmit="submitNewItem(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nombre del Alimento / Insumo</label>
+          <input type="text" id="new-item-name" required placeholder="Ej: Harina de Maíz Precocida" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Categoría</label>
+            <select id="new-item-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+              <option value="Víveres Secos">Víveres Secos</option>
+              <option value="Granos">Granos</option>
+              <option value="Proteínas">Proteínas</option>
+              <option value="Verduras y Hortalizas">Verduras y Hortalizas</option>
+              <option value="Aceites y Condimentos">Aceites y Condimentos</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Unidad de Medida</label>
+            <select id="new-item-unit" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+              <option value="kg">Kilogramos (kg)</option>
+              <option value="L">Litros (L)</option>
+              <option value="unid">Unidades (unid)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Stock Inicial</label>
+            <input type="number" step="0.01" min="0" id="new-item-stock" required value="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold">
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Stock Mínimo (Alerta)</label>
+            <input type="number" step="0.01" min="0" id="new-item-min" required value="10" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Ración estándar por persona (en gramos, ml o unid)</label>
+          <input type="number" step="0.1" min="0" id="new-item-ration" required value="100" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold">
+          <span class="text-[11px] text-slate-500">Se usará automáticamente en la calculadora de menú (ej. 100g = 0.1 kg por persona).</span>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('new-item-modal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-bold text-sm text-slate-600">Cancelar</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-blue-800 text-white font-bold text-sm hover:bg-blue-900">Guardar Rubro</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmación Genérica (sin usar alert/confirm del navegador) -->
+  <div id="confirm-modal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 text-center">
+      <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto">
+        <i class="ph-bold ph-warning text-2xl"></i>
+      </div>
+      <h3 id="confirm-title" class="text-lg font-extrabold text-slate-900">¿Confirmar acción?</h3>
+      <p id="confirm-message" class="text-sm text-slate-600">Esta acción actualizará los datos del sistema.</p>
+      <div class="flex gap-2 pt-1">
+        <button onclick="closeModal('confirm-modal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-bold text-sm text-slate-600">Cancelar</button>
+        <button id="confirm-yes-btn" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">Sí, continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal / Vista Previa de Acta Imprimible -->
+  <div id="report-modal" class="hidden fixed inset-0 bg-slate-950/70 z-50 flex items-center justify-center p-2 sm:p-6 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden my-auto">
+      <div class="bg-slate-800 text-white px-5 py-3 flex items-center justify-between no-print">
+        <span class="font-bold text-sm flex items-center gap-2"><i class="ph-bold ph-printer"></i> Vista Previa de Acta Oficial</span>
+        <div class="flex items-center gap-2">
+          <button onclick="window.print()" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-xs flex items-center gap-1.5">
+            <i class="ph-bold ph-printer"></i> Imprimir / Guardar PDF
+          </button>
+          <button onclick="closeModal('report-modal')" class="p-1.5 rounded-lg hover:bg-white/10 text-white">
+            <i class="ph-bold ph-x text-lg"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- ÁREA IMPRIMIBLE -->
+      <div id="print-area" class="p-6 sm:p-10 space-y-6 text-slate-900 bg-white">
+        <div class="border-b-2 border-slate-900 pb-4 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-widest text-slate-500">República Bolivariana de Venezuela • Ministerio del Poder Popular para la Educación</p>
+            <h2 class="text-xl font-black uppercase text-slate-950 mt-0.5">U.E.N. "RICAURTE"</h2>
+            <p class="text-sm font-bold text-slate-700">Acta Diaria de Control de Comedor Escolar (Servicio de Almuerzo)</p>
+          </div>
+          <div class="text-right text-xs">
+            <span class="block font-bold text-slate-500 uppercase">Fecha de Jornada</span>
+            <strong id="print-date" class="text-base font-black text-slate-900">--/--/----</strong>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-300 rounded-xl p-3">
+          <span class="text-xs font-bold uppercase text-slate-500 block">Menú Servido en el Almuerzo:</span>
+          <p id="print-menu" class="text-base font-extrabold text-slate-900 mt-0.5">--</p>
+        </div>
+
+        <!-- Tabla de desglose por Año y Sección -->
+        <div>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-2">Desglose de Estudiantes Atendidos por Año y Sección</h3>
+          <table class="w-full border-collapse border border-slate-400 text-center text-sm">
+            <thead>
+              <tr class="bg-slate-200 font-extrabold">
+                <th class="border border-slate-400 py-2 px-3 text-left">Año de Estudio</th>
+                <th class="border border-slate-400 py-2 px-3">Sección A</th>
+                <th class="border border-slate-400 py-2 px-3">Sección B</th>
+                <th class="border border-slate-400 py-2 px-3">Sección C</th>
+                <th class="border border-slate-400 py-2 px-3">Sección D</th>
+                <th class="border border-slate-400 py-2 px-3 bg-slate-300">Subtotal Año</th>
+              </tr>
+            </thead>
+            <tbody id="print-table-body">
+              <!-- Generado por JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Resumen de Totales -->
+        <div class="grid grid-cols-3 gap-4 border border-slate-400 rounded-xl p-4 bg-slate-50 text-center">
+          <div>
+            <span class="text-xs font-bold uppercase text-slate-500 block">Total Estudiantes</span>
+            <strong id="print-total-students" class="text-2xl font-black text-slate-900">0</strong>
+          </div>
+          <div class="border-x border-slate-300">
+            <span class="text-xs font-bold uppercase text-slate-500 block">Personal Externo (Doc/Adm/Obr)</span>
+            <strong id="print-total-staff" class="text-2xl font-black text-slate-900">0</strong>
+          </div>
+          <div>
+            <span class="text-xs font-bold uppercase text-slate-700 block">Gran Total Almuerzos</span>
+            <strong id="print-grand-total" class="text-2xl font-black text-slate-950">0</strong>
+          </div>
+        </div>
+
+        <!-- Firmas -->
+        <div class="grid grid-cols-2 gap-10 pt-12 text-center text-xs">
+          <div>
+            <div class="border-t border-slate-800 pt-2 font-bold">Responsable de Comedor / Cocinera(o)</div>
+            <span class="text-slate-500">Nombre, C.I. y Firma</span>
+          </div>
+          <div>
+            <div class="border-t border-slate-800 pt-2 font-bold">Dirección / Coordinación U.E.N. Ricaurte</div>
+            <span class="text-slate-500">Sello y Firma</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- LÓGICA DE APLICACIÓN (JAVASCRIPT)                                     -->
+  <!-- ===================================================================== -->
+  <script>
+    const STORAGE_KEY = 'uen_ricaurte_comedor_v1';
+    const YEARS = [1, 2, 3, 4, 5];
+    const SECTIONS = ['A', 'B', 'C', 'D'];
+    const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
+
+    // Obtener fecha local YYYY-MM-DD
+    function getTodayISO() {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      return new Date(now.getTime() - offset).toISOString().split('T')[0];
+    }
+
+    // Estructura vacía para el conteo de un día
+    function createEmptyCounts() {
+      const students = {};
+      YEARS.forEach(y => {
+        students[y] = { A: 0, B: 0, C: 0, D: 0 };
+      });
+      return {
+        students,
+        staff: 0 // Profesores, administrativos y limpieza juntos
+      };
+    }
+
+    // Datos iniciales realistas para demostración inmediata
+    function getDefaultState() {
+      const today = getTodayISO();
+      const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+
+      const todayCounts = createEmptyCounts();
+      todayCounts.students[1] = { A: 28, B: 26, C: 24, D: 22 };
+      todayCounts.students[2] = { A: 25, B: 27, C: 23, D: 21 };
+      todayCounts.students[3] = { A: 22, B: 20, C: 19, D: 18 };
+      todayCounts.students[4] = { A: 18, B: 17, C: 16, D: 15 };
+      todayCounts.students[5] = { A: 15, B: 16, C: 14, D: 13 };
+      todayCounts.staff = 24;
+
+      const yesterdayCounts = createEmptyCounts();
+      yesterdayCounts.students[1] = { A: 30, B: 29, C: 27, D: 25 };
+      yesterdayCounts.students[2] = { A: 26, B: 28, C: 25, D: 24 };
+      yesterdayCounts.students[3] = { A: 24, B: 22, C: 21, D: 20 };
+      yesterdayCounts.students[4] = { A: 20, B: 19, C: 18, D: 17 };
+      yesterdayCounts.students[5] = { A: 17, B: 18, C: 16, D: 15 };
+      yesterdayCounts.staff = 26;
+
+      return {
+        currentDate: today,
+        dailyDrafts: {
+          [today]: todayCounts
+        },
+        weeklyMenu: {
+          'Lunes': 'Pasta larga con caraotas negras guisadas y queso rallado',
+          'Martes': 'Arroz blanco con pollo guisado y ensalada rallada',
+          'Miércoles': 'Arroz con lentejas guisadas y plátano horneado',
+          'Jueves': 'Pasta corta con carne molida en salsa y tajadas',
+          'Viernes': 'Arroz con pollo desmechado, caraotas y jugo natural'
+        },
+        inventory: [
+          { id: 'inv-1', name: 'Pasta Alimenticia (Larga/Corta)', category: 'Víveres Secos', unit: 'kg', stock: 85, minStock: 30, rationPerPerson: 110, selectedInCalc: true },
+          { id: 'inv-2', name: 'Arroz Blanco de Mesa', category: 'Víveres Secos', unit: 'kg', stock: 120, minStock: 40, rationPerPerson: 110, selectedInCalc: false },
+          { id: 'inv-3', name: 'Caraotas Negras', category: 'Granos', unit: 'kg', stock: 42, minStock: 20, rationPerPerson: 80, selectedInCalc: true },
+          { id: 'inv-4', name: 'Lentejas / Arvejas', category: 'Granos', unit: 'kg', stock: 18, minStock: 20, rationPerPerson: 80, selectedInCalc: false },
+          { id: 'inv-5', name: 'Pollo Entero / Beneficiado', category: 'Proteínas', unit: 'kg', stock: 55, minStock: 25, rationPerPerson: 140, selectedInCalc: false },
+          { id: 'inv-6', name: 'Carne Molida / Mechada', category: 'Proteínas', unit: 'kg', stock: 14, minStock: 20, rationPerPerson: 110, selectedInCalc: false },
+          { id: 'inv-7', name: 'Aceite Vegetal Comestible', category: 'Aceites y Condimentos', unit: 'L', stock: 24, minStock: 10, rationPerPerson: 15, selectedInCalc: true },
+          { id: 'inv-8', name: 'Aliños Verdes (Ají, Cebolla, Cebollín)', category: 'Verduras y Hortalizas', unit: 'kg', stock: 16, minStock: 8, rationPerPerson: 25, selectedInCalc: true },
+          { id: 'inv-9', name: 'Sal Refinada', category: 'Aceites y Condimentos', unit: 'kg', stock: 12, minStock: 5, rationPerPerson: 5, selectedInCalc: true }
+        ],
+        movements: [
+          { id: 'm-1', date: `${yesterday} 08:30`, type: 'ENTRADA', itemName: 'Arroz Blanco de Mesa', qty: 100, unit: 'kg', note: 'Despacho mensual PAE' },
+          { id: 'm-2', date: `${yesterday} 11:15`, type: 'SALIDA', itemName: 'Arroz Blanco de Mesa', qty: 46, unit: 'kg', note: 'Almuerzo escolar (440 raciones)' },
+          { id: 'm-3', date: `${today} 07:45`, type: 'ENTRADA', itemName: 'Pasta Alimenticia (Larga/Corta)', qty: 50, unit: 'kg', note: 'Reposición semanal' }
+        ],
+        history: [
+          {
+            date: yesterday,
+            menu: 'Arroz blanco con pollo guisado y ensalada rallada',
+            counts: yesterdayCounts,
+            totalStudents: 438,
+            totalStaff: 26,
+            grandTotal: 464
+          }
+        ]
+      };
+    }
+
+    // Estado global
+    let appState = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        return JSON.parse(raw);
+      } catch (e) {
+        console.error('Error leyendo localStorage:', e);
+        return getDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast('Error al guardar en el navegador', 'error');
+      }
+    }
+
+    // Obtener o inicializar el borrador de conteo para la fecha activa
+    function getActiveDayCounts() {
+      const date = appState.currentDate;
+      if (!appState.dailyDrafts[date]) {
+        // Si ya existe en el historial cerrado, cargarlo para permitir edición
+        const existingRecord = appState.history.find(h => h.date === date);
+        if (existingRecord) {
+          appState.dailyDrafts[date] = JSON.parse(JSON.stringify(existingRecord.counts));
+        } else {
+          appState.dailyDrafts[date] = createEmptyCounts();
+        }
+      }
+      return appState.dailyDrafts[date];
+    }
+
+    // Obtener el menú correspondiente al día de la semana de una fecha YYYY-MM-DD
+    function getMenuForDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dateObj = new Date(y, m - 1, d);
+      const dayIdx = dateObj.getDay(); // 0 Dom, 1 Lun ... 6 Sab
+      if (dayIdx >= 1 && dayIdx <= 5) {
+        const dayName = WEEKDAYS[dayIdx - 1];
+        return `${dayName}: ${appState.weeklyMenu[dayName] || 'Menú sin definir'}`;
+      }
+      return 'Fin de semana (Sin servicio regular planificado)';
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN ENTRE PESTAÑAS
+    // =========================================================================
+    function switchTab(tabName) {
+      const tabs = ['almuerzos', 'menu', 'inventario', 'reportes'];
+      tabs.forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tabName) {
+          view.classList.remove('hidden');
+          btn.classList.add('border-amber-400', 'text-white', 'bg-white/10', 'font-bold');
+          btn.classList.remove('border-transparent', 'text-blue-200', 'font-semibold');
+        } else {
+          view.classList.add('hidden');
+          btn.classList.remove('border-amber-400', 'text-white', 'bg-white/10', 'font-bold');
+          btn.classList.add('border-transparent', 'text-blue-200', 'font-semibold');
+        }
+      });
+
+      if (tabName === 'almuerzos') renderAttendanceView();
+      if (tabName === 'menu') renderMenuAndCalcView();
+      if (tabName === 'inventario') renderInventory();
+      if (tabName === 'reportes') renderReportsView();
+    }
+
+    // =========================================================================
+    // PESTAÑA 1: CONTEO RÁPIDO DE ALMUERZOS (+1 / -1)
+    // =========================================================================
+    function handleDateChange() {
+      const picker = document.getElementById('attendance-date');
+      if (!picker.value) return;
+      appState.currentDate = picker.value;
+      saveState();
+      renderAttendanceView();
+    }
+
+    function updateStudentCount(year, section, delta) {
+      const counts = getActiveDayCounts();
+      const current = counts.students[year][section] || 0;
+      const next = Math.max(0, current + delta);
+      if (next === current) return;
+
+      counts.students[year][section] = next;
+      saveState();
+      renderAttendanceView();
+    }
+
+    function updateStaffCount(delta) {
+      const counts = getActiveDayCounts();
+      const current = counts.staff || 0;
+      const next = Math.max(0, current + delta);
+      if (next === current) return;
+
+      counts.staff = next;
+      saveState();
+      renderAttendanceView();
+    }
+
+    function calculateTotals(counts) {
+      let totalStudents = 0;
+      const yearSubtotals = {};
+
+      YEARS.forEach(y => {
+        let sub = 0;
+        SECTIONS.forEach(s => {
+          sub += (counts.students[y][s] || 0);
+        });
+        yearSubtotals[y] = sub;
+        totalStudents += sub;
+      });
+
+      const totalStaff = counts.staff || 0;
+      return {
+        yearSubtotals,
+        totalStudents,
+        totalStaff,
+        grandTotal: totalStudents + totalStaff
+      };
+    }
+
+    function renderAttendanceView() {
+      const dateInput = document.getElementById('attendance-date');
+      dateInput.value = appState.currentDate;
+
+      document.getElementById('today-menu-banner').textContent = getMenuForDate(appState.currentDate);
+
+      const counts = getActiveDayCounts();
+      const totals = calculateTotals(counts);
+
+      // Actualizar marcadores superiores
+      document.getElementById('stat-total-students').textContent = totals.totalStudents;
+      document.getElementById('stat-total-staff').textContent = totals.totalStaff;
+      document.getElementById('stat-grand-total').textContent = totals.grandTotal;
+      document.getElementById('staff-counter-display').textContent = totals.totalStaff;
+      document.getElementById('calc-today-hint').textContent = totals.grandTotal;
+
+      // Renderizar tarjetas de 1.º a 5.º Año
+      const container = document.getElementById('students-years-container');
+      container.innerHTML = '';
+
+      const yearLabels = {
+        1: '1.º Año',
+        2: '2.º Año',
+        3: '3.º Año',
+        4: '4.º Año',
+        5: '5.º Año'
+      };
+
+      YEARS.forEach(year => {
+        const yearCard = document.createElement('div');
+        yearCard.className = 'bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden';
+
+        let sectionsHTML = '';
+        SECTIONS.forEach(sec => {
+          const val = counts.students[year][sec] || 0;
+          sectionsHTML += `
+            <div class="bg-slate-50 border border-slate-200/90 rounded-2xl p-3 flex flex-col justify-between gap-2.5 hover:border-blue-300 transition">
+              <div class="flex items-center justify-between">
+                <span class="px-2.5 py-1 rounded-lg bg-blue-900 text-white font-extrabold text-xs tracking-wide">
+                  ${year}.º "${sec}"
+                </span>
+                <span class="text-2xl sm:text-3xl font-black text-slate-900 tabular-nums">${val}</span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button onclick="updateStudentCount(${year}, '${sec}', -1)" title="Restar 1 a ${year}.º ${sec}" class="btn-pop w-11 h-12 rounded-xl bg-white hover:bg-red-50 text-slate-500 hover:text-red-600 border border-slate-300 font-extrabold text-base flex items-center justify-center transition shrink-0">
+                  -1
+                </button>
+                <button onclick="updateStudentCount(${year}, '${sec}', 1)" class="btn-pop flex-1 h-12 rounded-xl bg-blue-700 hover:bg-blue-800 active:bg-blue-950 text-white font-extrabold text-lg flex items-center justify-center gap-1 shadow-sm transition">
+                  <i class="ph-bold ph-plus"></i>
+                  <span>1</span>
+                </button>
+              </div>
+            </div>
+          `;
+        });
+
+        yearCard.innerHTML = `
+          <div class="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <h3 class="font-extrabold text-sm sm:text-base tracking-wide">${yearLabels[year]} — Educación Media General</h3>
+            </div>
+            <div class="text-xs sm:text-sm bg-white/10 px-3 py-1 rounded-full font-bold">
+              Subtotal: <span class="text-amber-300 font-black text-base ml-1">${totals.yearSubtotals[year]}</span>
+            </div>
+          </div>
+          <div class="p-3 sm:p-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+            ${sectionsHTML}
+          </div>
+        `;
+        container.appendChild(yearCard);
+      });
+    }
+
+    function saveDailyRecord() {
+      const date = appState.currentDate;
+      const counts = getActiveDayCounts();
+      const totals = calculateTotals(counts);
+
+      if (totals.grandTotal === 0) {
+        showToast('No puedes guardar una jornada con 0 platos servidos.', 'warning');
+        return;
+      }
+
+      const record = {
+        date,
+        menu: getMenuForDate(date),
+        counts: JSON.parse(JSON.stringify(counts)),
+        totalStudents: totals.totalStudents,
+        totalStaff: totals.totalStaff,
+        grandTotal: totals.grandTotal
+      };
+
+      const existingIndex = appState.history.findIndex(h => h.date === date);
+      if (existingIndex >= 0) {
+        appState.history[existingIndex] = record;
+        showToast(`Jornada del ${date} actualizada (${totals.grandTotal} almuerzos).`, 'success');
+      } else {
+        appState.history.unshift(record);
+        appState.history.sort((a, b) => b.date.localeCompare(a.date));
+        showToast(`Jornada del ${date} cerrada y guardada (${totals.grandTotal} almuerzos).`, 'success');
+      }
+
+      saveState();
+    }
+
+    function clearCurrentDayCounts() {
+      appState.dailyDrafts[appState.currentDate] = createEmptyCounts();
+      saveState();
+      renderAttendanceView();
+      closeModal('confirm-modal');
+      showToast('Contadores del día reiniciados a cero.', 'info');
+    }
+
+    // =========================================================================
+    // PESTAÑA 2: PLANIFICADOR DE MENÚ SEMANAL Y CALCULADORA DE RACIONES
+    // =========================================================================
+    function renderMenuAndCalcView() {
+      // 1. Renderizar Planificador Lunes a Viernes
+      const menuGrid = document.getElementById('weekly-menu-grid');
+      menuGrid.innerHTML = '';
+
+      WEEKDAYS.forEach(day => {
+        const card = document.createElement('div');
+        card.className = 'bg-slate-50 border border-slate-200 rounded-2xl p-3 flex flex-col gap-2';
+        card.innerHTML = `
+          <label class="text-xs font-extrabold uppercase tracking-wider text-blue-900 flex items-center justify-between">
+            <span>${day}</span>
+            <span class="text-[10px] text-slate-400 font-semibold">Almuerzo</span>
+          </label>
+          <textarea id="menu-input-${day}" rows="3" placeholder="Ej: Pasta con caraotas..." class="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600 resize-none">${appState.weeklyMenu[day] || ''}</textarea>
+        `;
+        menuGrid.appendChild(card);
+      });
+
+      // 2. Renderizar Calculadora de Raciones
+      recalculateRations();
+    }
+
+    function saveWeeklyMenu() {
+      WEEKDAYS.forEach(day => {
+        const el = document.getElementById(`menu-input-${day}`);
+        if (el) {
+          appState.weeklyMenu[day] = el.value.trim();
+        }
+      });
+      saveState();
+      document.getElementById('today-menu-banner').textContent = getMenuForDate(appState.currentDate);
+      showToast('Planificación semanal de almuerzos guardada.', 'success');
+    }
+
+    function useTodayCountInCalc() {
+      const totals = calculateTotals(getActiveDayCounts());
+      if (totals.grandTotal === 0) {
+        showToast('Aún hay 0 personas marcadas en el conteo de hoy.', 'warning');
+        return;
+      }
+      document.getElementById('calc-people-input').value = totals.grandTotal;
+      recalculateRations();
+    }
+
+    function toggleCalcItem(itemId) {
+      const item = appState.inventory.find(i => i.id === itemId);
+      if (!item) return;
+      item.selectedInCalc = !item.selectedInCalc;
+      saveState();
+      recalculateRations();
+    }
+
+    function updateCalcRation(itemId, newVal) {
+      const item = appState.inventory.find(i => i.id === itemId);
+      if (!item) return;
+      const parsed = parseFloat(newVal);
+      item.rationPerPerson = isNaN(parsed) || parsed < 0 ? 0 : parsed;
+      saveState();
+      recalculateRations();
+    }
+
+    function recalculateRations() {
+      const people = Math.max(0, parseInt(document.getElementById('calc-people-input').value) || 0);
+      const tbody = document.getElementById('calculator-tbody');
+      tbody.innerHTML = '';
+
+      let selectedCount = 0;
+      let missingItemsCount = 0;
+      let summaryParts = [];
+
+      appState.inventory.forEach(item => {
+        // Convertir ración por persona (gramos / ml / unid) a unidad de inventario (kg / L / unid)
+        const factor = (item.unit === 'kg' || item.unit === 'L') ? 1000 : 1;
+        const smallUnitLabel = item.unit === 'kg' ? 'g' : (item.unit === 'L' ? 'ml' : 'unid');
+        const neededQty = Number(((people * item.rationPerPerson) / factor).toFixed(2));
+        const diff = Number((item.stock - neededQty).toFixed(2));
+
+        if (item.selectedInCalc) {
+          selectedCount++;
+          summaryParts.push(`${neededQty} ${item.unit} de ${item.name.split(' ')[0]}`);
+          if (diff < 0) missingItemsCount++;
+        }
+
+        let statusBadge = '';
+        if (!item.selectedInCalc) {
+          statusBadge = `<span class="text-xs text-slate-400">No incluido</span>`;
+        } else if (diff >= 0) {
+          statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800"><i class="ph-bold ph-check"></i> Alcanza (sobran ${diff} ${item.unit})</span>`;
+        } else {
+          statusBadge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700"><i class="ph-bold ph-warning"></i> Faltan ${Math.abs(diff)} ${item.unit}</span>`;
+        }
+
+        const tr = document.createElement('tr');
+        tr.className = item.selectedInCalc ? 'bg-blue-50/40' : 'hover:bg-slate-50';
+        tr.innerHTML = `
+          <td class="py-3 px-3">
+            <input type="checkbox" ${item.selectedInCalc ? 'checked' : ''} onchange="toggleCalcItem('${item.id}')" class="w-5 h-5 rounded text-blue-700 focus:ring-blue-600 cursor-pointer">
+          </td>
+          <td class="py-3 px-3 font-bold text-slate-800">${item.name}</td>
+          <td class="py-3 px-3">
+            <div class="flex items-center gap-1">
+              <input type="number" step="1" min="0" value="${item.rationPerPerson}" onchange="updateCalcRation('${item.id}', this.value)" class="w-20 px-2 py-1 rounded-lg border border-slate-300 text-center font-bold text-slate-800 bg-white">
+              <span class="text-xs text-slate-500 font-semibold">${smallUnitLabel}/pers</span>
+            </div>
+          </td>
+          <td class="py-3 px-3 font-black text-base ${item.selectedInCalc ? 'text-blue-900' : 'text-slate-400'}">
+            ${neededQty} ${item.unit}
+          </td>
+          <td class="py-3 px-3 font-semibold text-slate-700">${item.stock} ${item.unit}</td>
+          <td class="py-3 px-3">${statusBadge}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const summaryEl = document.getElementById('calc-summary-text');
+      if (selectedCount === 0) {
+        summaryEl.textContent = 'Marca al menos un ingrediente en la tabla para calcular las cantidades.';
+      } else {
+        const alertNote = missingItemsCount > 0
+          ? ` ⚠️ Atención: faltan insumos en ${missingItemsCount} rubro(s).`
+          : ' ✅ Todo el inventario seleccionado alcanza para esta preparación.';
+        summaryEl.textContent = `Para ${people} personas necesitas aprox.: ${summaryParts.join(', ')}.${alertNote}`;
+      }
+    }
+
+    function deductCalculatedFromInventory() {
+      const people = Math.max(0, parseInt(document.getElementById('calc-people-input').value) || 0);
+      if (people <= 0) {
+        showToast('Indica una cantidad válida de personas.', 'warning');
+        return;
+      }
+
+      const selectedItems = appState.inventory.filter(i => i.selectedInCalc);
+      if (selectedItems.length === 0) {
+        showToast('Selecciona al menos un rubro en la tabla para descontar.', 'warning');
+        return;
+      }
+
+      // Verificar disponibilidad antes de descontar
+      const plannedDeductions = [];
+      for (const item of selectedItems) {
+        const factor = (item.unit === 'kg' || item.unit === 'L') ? 1000 : 1;
+        const needed = Number(((people * item.rationPerPerson) / factor).toFixed(2));
+        if (needed <= 0) continue;
+        if (item.stock < needed) {
+          showToast(`Stock insuficiente de "${item.name}". Tienes ${item.stock} ${item.unit} y necesitas ${needed} ${item.unit}.`, 'error');
+          return;
+        }
+        plannedDeductions.push({ item, needed });
+      }
+
+      if (plannedDeductions.length === 0) return;
+
+      const nowStr = `${appState.currentDate} ${new Date().toTimeString().slice(0, 5)}`;
+      plannedDeductions.forEach(({ item, needed }) => {
+        item.stock = Number((item.stock - needed).toFixed(2));
+        appState.movements.unshift({
+          id: 'm-' + Date.now() + Math.random().toString(36).slice(2, 5),
+          date: nowStr,
+          type: 'SALIDA',
+          itemName: item.name,
+          qty: needed,
+          unit: item.unit,
+          note: `Preparación de almuerzo (${people} personas)`
+        });
+      });
+
+      saveState();
+      updateLowStockBadge();
+      recalculateRations();
+      showToast(`Se descontaron ${plannedDeductions.length} rubros del inventario para ${people} personas.`, 'success');
+    }
+
+    // =========================================================================
+    // PESTAÑA 3: INVENTARIO DEL COMEDOR
+    // =========================================================================
+    function updateLowStockBadge() {
+      const lowCount = appState.inventory.filter(i => i.stock <= i.minStock).length;
+      const badge = document.getElementById('low-stock-badge');
+      if (lowCount > 0) {
+        badge.textContent = lowCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function renderInventory() {
+      updateLowStockBadge();
+      const query = (document.getElementById('inv-search').value || '').toLowerCase().trim();
+      const category = document.getElementById('inv-category-filter').value;
+
+      const grid = document.getElementById('inventory-grid');
+      grid.innerHTML = '';
+
+      const filtered = appState.inventory.filter(item => {
+        const matchesText = item.name.toLowerCase().includes(query);
+        const matchesCat = category === 'TODAS' || item.category === category;
+        return matchesText && matchesCat;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-10 bg-white rounded-2xl border border-slate-200 text-slate-500 text-sm">No se encontraron rubros con ese filtro.</div>`;
+      } else {
+        filtered.forEach(item => {
+          const isLow = item.stock <= item.minStock;
+          const card = document.createElement('div');
+          card.className = `bg-white rounded-2xl p-4 border-2 shadow-sm flex flex-col justify-between gap-4 ${isLow ? 'border-red-300 bg-red-50/20' : 'border-slate-200'}`;
+
+          card.innerHTML = `
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">${item.category}</span>
+                ${isLow
+                  ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 flex items-center gap-1"><i class="ph-bold ph-warning"></i> Stock Bajo</span>`
+                  : `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Disponible</span>`
+                }
+              </div>
+              <h3 class="text-base font-extrabold text-slate-900 mt-2">${item.name}</h3>
+              <div class="mt-3 flex items-baseline gap-2">
+                <span class="text-3xl font-black ${isLow ? 'text-red-600' : 'text-blue-900'}">${item.stock}</span>
+                <span class="text-sm font-bold text-slate-500">${item.unit}</span>
+                <span class="text-xs text-slate-400 ml-auto">Mínimo: ${item.minStock} ${item.unit}</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+              <button onclick="openMovementModal('${item.id}', 'ENTRADA')" class="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <i class="ph-bold ph-arrow-down-left text-base"></i>
+                <span>Entrada (+)</span>
+              </button>
+              <button onclick="openMovementModal('${item.id}', 'SALIDA')" class="py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <i class="ph-bold ph-arrow-up-right text-base"></i>
+                <span>Salida (-)</span>
+              </button>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+      }
+
+      // Renderizar tabla de movimientos recientes
+      const movBody = document.getElementById('movements-tbody');
+      movBody.innerHTML = '';
+      appState.movements.slice(0, 15).forEach(m => {
+        const isEntry = m.type === 'ENTRADA';
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 text-slate-500 whitespace-nowrap">${m.date}</td>
+          <td class="py-2.5 px-3">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isEntry ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+              ${m.type}
+            </span>
+          </td>
+          <td class="py-2.5 px-3 font-bold text-slate-800">${m.itemName}</td>
+          <td class="py-2.5 px-3 font-black ${isEntry ? 'text-emerald-700' : 'text-amber-700'}">
+            ${isEntry ? '+' : '-'}${m.qty} ${m.unit}
+          </td>
+          <td class="py-2.5 px-3 text-slate-600">${m.note}</td>
+        `;
+        movBody.appendChild(tr);
+      });
+    }
+
+    function openMovementModal(itemId, type) {
+      const item = appState.inventory.find(i => i.id === itemId);
+      if (!item) return;
+
+      document.getElementById('mov-item-id').value = item.id;
+      document.getElementById('mov-type').value = type;
+      document.getElementById('mov-item-name').textContent = item.name;
+      document.getElementById('mov-item-current').textContent = `Existencia actual: ${item.stock} ${item.unit}`;
+      document.getElementById('mov-unit-label').textContent = item.unit;
+      document.getElementById('mov-qty').value = '';
+      document.getElementById('mov-note').value = type === 'ENTRADA' ? 'Recepción de mercancía / PAE' : 'Consumo de almuerzo escolar';
+
+      const titleEl = document.getElementById('mov-modal-title');
+      const btnEl = document.getElementById('mov-submit-btn');
+      if (type === 'ENTRADA') {
+        titleEl.textContent = 'Registrar Entrada de Inventario';
+        btnEl.className = 'flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-700';
+      } else {
+        titleEl.textContent = 'Registrar Salida de Inventario';
+        btnEl.className = 'flex-1 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-sm hover:bg-amber-700';
+      }
+
+      document.getElementById('movement-modal').classList.remove('hidden');
+      document.getElementById('mov-qty').focus();
+    }
+
+    function submitMovement(e) {
+      e.preventDefault();
+      const itemId = document.getElementById('mov-item-id').value;
+      const type = document.getElementById('mov-type').value;
+      const qty = parseFloat(document.getElementById('mov-qty').value);
+      const note = document.getElementById('mov-note').value.trim();
+
+      const item = appState.inventory.find(i => i.id === itemId);
+      if (!item || isNaN(qty) || qty <= 0) return;
+
+      if (type === 'SALIDA' && qty > item.stock) {
+        showToast(`No puedes sacar ${qty} ${item.unit}. Solo hay ${item.stock} ${item.unit} disponibles.`, 'error');
+        return;
+      }
+
+      if (type === 'ENTRADA') {
+        item.stock = Number((item.stock + qty).toFixed(2));
+      } else {
+        item.stock = Number((item.stock - qty).toFixed(2));
+      }
+
+      const nowStr = `${getTodayISO()} ${new Date().toTimeString().slice(0, 5)}`;
+      appState.movements.unshift({
+        id: 'm-' + Date.now(),
+        date: nowStr,
+        type,
+        itemName: item.name,
+        qty,
+        unit: item.unit,
+        note
+      });
+
+      saveState();
+      closeModal('movement-modal');
+      renderInventory();
+      showToast(`${type === 'ENTRADA' ? 'Entrada' : 'Salida'} registrada correctamente.`, 'success');
+    }
+
+    function openNewItemModal() {
+      document.getElementById('new-item-name').value = '';
+      document.getElementById('new-item-stock').value = '0';
+      document.getElementById('new-item-min').value = '10';
+      document.getElementById('new-item-ration').value = '100';
+      document.getElementById('new-item-modal').classList.remove('hidden');
+    }
+
+    function submitNewItem(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-item-name').value.trim();
+      const category = document.getElementById('new-item-category').value;
+      const unit = document.getElementById('new-item-unit').value;
+      const stock = parseFloat(document.getElementById('new-item-stock').value) || 0;
+      const minStock = parseFloat(document.getElementById('new-item-min').value) || 0;
+      const rationPerPerson = parseFloat(document.getElementById('new-item-ration').value) || 0;
+
+      if (!name) return;
+
+      const newItem = {
+        id: 'inv-' + Date.now(),
+        name,
+        category,
+        unit,
+        stock,
+        minStock,
+        rationPerPerson,
+        selectedInCalc: false
+      };
+
+      appState.inventory.push(newItem);
+      if (stock > 0) {
+        appState.movements.unshift({
+          id: 'm-' + Date.now(),
+          date: `${getTodayISO()} ${new Date().toTimeString().slice(0, 5)}`,
+          type: 'ENTRADA',
+          itemName: name,
+          qty: stock,
+          unit,
+          note: 'Stock inicial al crear rubro'
+        });
+      }
+
+      saveState();
+      closeModal('new-item-modal');
+      renderInventory();
+      showToast(`Rubro "${name}" agregado al inventario.`, 'success');
+    }
+
+    // =========================================================================
+    // PESTAÑA 4: HISTORIAL, ACTAS IMPRIMIBLES Y EXPORTACIÓN CSV
+    // =========================================================================
+    function renderReportsView() {
+      const totalDays = appState.history.length;
+      const totalMeals = appState.history.reduce((acc, h) => acc + h.grandTotal, 0);
+      const avgMeals = totalDays > 0 ? Math.round(totalMeals / totalDays) : 0;
+
+      document.getElementById('rep-total-days').textContent = totalDays;
+      document.getElementById('rep-total-meals').textContent = totalMeals;
+      document.getElementById('rep-avg-meals').textContent = avgMeals;
+
+      const container = document.getElementById('history-list-container');
+      container.innerHTML = '';
+
+      if (appState.history.length === 0) {
+        container.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-500 text-sm">Aún no hay jornadas cerradas en el historial.</div>`;
+        return;
+      }
+
+      appState.history.forEach((rec, idx) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4';
+
+        card.innerHTML = `
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="px-3 py-1 rounded-lg bg-blue-900 text-white font-extrabold text-xs">${rec.date}</span>
+              <span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                Total: ${rec.grandTotal} almuerzos
+              </span>
+            </div>
+            <p class="text-sm font-bold text-slate-800 pt-1">${rec.menu}</p>
+            <p class="text-xs text-slate-500">
+              Estudiantes: <strong>${rec.totalStudents}</strong> • Personal Externo: <strong>${rec.totalStaff}</strong>
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 self-end md:self-center">
+            <button onclick="openPrintableReport(${idx})" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs flex items-center gap-1.5 transition">
+              <i class="ph-bold ph-printer text-base"></i>
+              <span>Ver Acta / Imprimir</span>
+            </button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function openPrintableReport(historyIndex) {
+      const rec = appState.history[historyIndex];
+      if (!rec) return;
+      populateAndShowPrintModal(rec.date, rec.menu, rec.counts);
+    }
+
+    function quickPrintCurrentDay() {
+      const date = appState.currentDate;
+      const menu = getMenuForDate(date);
+      const counts = getActiveDayCounts();
+      populateAndShowPrintModal(date, menu, counts);
+    }
+
+    function populateAndShowPrintModal(date, menu, counts) {
+      const totals = calculateTotals(counts);
+      document.getElementById('print-date').textContent = date;
+      document.getElementById('print-menu').textContent = menu;
+      document.getElementById('print-total-students').textContent = totals.totalStudents;
+      document.getElementById('print-total-staff').textContent = totals.totalStaff;
+      document.getElementById('print-grand-total').textContent = totals.grandTotal;
+
+      const tbody = document.getElementById('print-table-body');
+      tbody.innerHTML = '';
+
+      YEARS.forEach(y => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="border border-slate-400 py-2 px-3 text-left font-bold">${y}.º Año</td>
+          <td class="border border-slate-400 py-2 px-3">${counts.students[y].A || 0}</td>
+          <td class="border border-slate-400 py-2 px-3">${counts.students[y].B || 0}</td>
+          <td class="border border-slate-400 py-2 px-3">${counts.students[y].C || 0}</td>
+          <td class="border border-slate-400 py-2 px-3">${counts.students[y].D || 0}</td>
+          <td class="border border-slate-400 py-2 px-3 font-extrabold bg-slate-100">${totals.yearSubtotals[y]}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById('report-modal').classList.remove('hidden');
+    }
+
+    // Exportaciones CSV y Respaldo JSON
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportHistoryCSV() {
+      if (appState.history.length === 0) {
+        showToast('No hay jornadas cerradas para exportar.', 'warning');
+        return;
+      }
+      let csv = '\uFEFFFecha;Menu;1er Ano;2do Ano;3er Ano;4to Ano;5to Ano;Total Estudiantes;Personal Externo;Gran Total Almuerzos\n';
+      appState.history.forEach(h => {
+        const t = calculateTotals(h.counts);
+        csv += `${h.date};"${h.menu}";${t.yearSubtotals[1]};${t.yearSubtotals[2]};${t.yearSubtotals[3]};${t.yearSubtotals[4]};${t.yearSubtotals[5]};${t.totalStudents};${t.totalStaff};${t.grandTotal}\n`;
+      });
+      downloadFile(csv, `Asistencia_Comedor_Ricaurte_${getTodayISO()}.csv`, 'text/csv;charset=utf-8;');
+      showToast('Archivo CSV de asistencia descargado.', 'success');
+    }
+
+    function exportInventoryCSV() {
+      let csv = '\uFEFFRubro;Categoria;Unidad;Stock Actual;Stock Minimo;Estado\n';
+      appState.inventory.forEach(i => {
+        const status = i.stock <= i.minStock ? 'STOCK BAJO' : 'OK';
+        csv += `"${i.name}";"${i.category}";${i.unit};${i.stock};${i.minStock};${status}\n`;
+      });
+      downloadFile(csv, `Inventario_Comedor_Ricaurte_${getTodayISO()}.csv`, 'text/csv;charset=utf-8;');
+      showToast('Archivo CSV de inventario descargado.', 'success');
+    }
+
+    function exportBackupJSON() {
+      downloadFile(JSON.stringify(appState, null, 2), `Respaldo_Comedor_Ricaurte_${getTodayISO()}.json`, 'application/json');
+      showToast('Respaldo de seguridad JSON descargado.', 'success');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (!imported.inventory || !imported.weeklyMenu) {
+            throw new Error('Formato inválido');
+          }
+          appState = imported;
+          saveState();
+          renderAttendanceView();
+          updateLowStockBadge();
+          showToast('Respaldo restaurado exitosamente.', 'success');
+        } catch (err) {
+          showToast('El archivo seleccionado no es un respaldo válido.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // =========================================================================
+    // UTILIDADES DE MODALES Y NOTIFICACIONES TOAST
+    // =========================================================================
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function openConfirmModal(actionType) {
+      const title = document.getElementById('confirm-title');
+      const msg = document.getElementById('confirm-message');
+      const yesBtn = document.getElementById('confirm-yes-btn');
+
+      if (actionType === 'reset') {
+        title.textContent = '¿Reiniciar datos de demostración?';
+        msg.textContent = 'Se restaurarán los valores iniciales de prueba del comedor U.E.N. Ricaurte.';
+        yesBtn.onclick = () => {
+          appState = getDefaultState();
+          saveState();
+          renderAttendanceView();
+          updateLowStockBadge();
+          closeModal('confirm-modal');
+          showToast('Datos de demostración restaurados.', 'info');
+        };
+      } else if (actionType === 'clearDay') {
+        title.textContent = '¿Poner contadores de hoy en 0?';
+        msg.textContent = 'Se reiniciará a cero el conteo de todas las secciones y del personal externo para esta fecha.';
+        yesBtn.onclick = clearCurrentDayCounts;
+      }
+
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-500',
+        error: 'bg-red-900 text-white border-red-500',
+        warning: 'bg-amber-900 text-white border-amber-400',
+        info: 'bg-slate-900 text-white border-blue-400'
+      };
+
+      const icons = {
+        success: 'ph-check-circle text-emerald-400',
+        error: 'ph-x-circle text-red-400',
+        warning: 'ph-warning text-amber-400',
+        info: 'ph-info text-blue-400'
+      };
+
+      toast.className = `${colors[type] || colors.info} border-l-4 px-4 py-3 rounded-xl shadow-xl text-xs sm:text-sm font-semibold flex items-center gap-2.5 pointer-events-auto transition-all duration-300`;
+      toast.innerHTML = `
+        <i class="ph-bold ${icons[type] || icons.info} text-xl shrink-0"></i>
+        <span>${message}</span>
+      `;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Inicializar aplicación al cargar
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAttendanceView();
+      updateLowStockBadge();
+    });
+  </script>
+</body>
+</html>
+```
